@@ -25,22 +25,46 @@
           <div class="auth-form">
             <label for="student-name">Ad Soyad</label>
             <input type="text" id="student-name" placeholder="Örn: Zeynep Kaya" autocomplete="off" />
-            <label for="student-class">Sınıf / Okul No</label>
-            <input type="text" id="student-class" placeholder="Örn: 7-A / 142" autocomplete="off" />
+            <label for="student-class">Grup No</label>
+            <input type="text" id="student-class" placeholder="Örn: Grup 3" autocomplete="off" />
             <button id="btn-login-student" class="btn btn-run auth-submit">🚀 Öğrenci Olarak Başla</button>
           </div>
         </div>
 
-        <!-- Öğretmen Giriş Kartı -->
+        <!-- Öğretmen Giriş / Kayıt Kartı -->
         <div class="auth-card teacher-card">
           <div class="auth-card-icon">👩‍🏫</div>
           <h2>Öğretmen Girişi</h2>
-          <p>Örnek çözümleri kilitsiz aç, öğrenci hata ve başarı raporlarını (XLS / PDF) incele.</p>
-          <div class="auth-form">
+          <p>Kendi şifrenizle kayıt olun veya giriş yapın; kilitli örnek kodları ve XLS/PDF raporları yönetin.</p>
+
+          <div class="teacher-mode-tabs">
+            <button type="button" class="t-mode-btn active" id="tab-teacher-login">Giriş Yap</button>
+            <button type="button" class="t-mode-btn" id="tab-teacher-register">Kayıt Ol</button>
+          </div>
+
+          <!-- Öğretmen Giriş Formu -->
+          <div class="auth-form" id="teacher-login-form">
+            <label for="teacher-email">E-posta Adresi</label>
+            <input type="email" id="teacher-email" placeholder="ornek@okul.k12.tr" autocomplete="email" />
             <label for="teacher-pass">Öğretmen Şifresi</label>
-            <input type="password" id="teacher-pass" placeholder="Şifre (Varsayılan: fen2026)" autocomplete="off" />
-            <div class="auth-error hidden" id="teacher-login-error">Hatalı öğretmen şifresi!</div>
-            <button id="btn-login-teacher" class="btn btn-teacher auth-submit">🔐 Öğretmen Olarak Gir</button>
+            <input type="password" id="teacher-pass" placeholder="Oluşturduğunuz şifre (Varsayılan: fen2026)" autocomplete="off" />
+            <button type="button" class="forgot-link" id="btn-forgot-pass">📧 Şifremi Unuttum (E-posta ile Gönder)</button>
+            <div class="auth-error hidden" id="teacher-login-error">Hatalı öğretmen şifresi veya e-posta!</div>
+            <div class="auth-info hidden" id="teacher-login-info"></div>
+            <button id="btn-login-teacher" class="btn btn-teacher auth-submit">🔐 Giriş Yap</button>
+          </div>
+
+          <!-- Öğretmen Kayıt Formu -->
+          <div class="auth-form hidden" id="teacher-register-form">
+            <label for="teacher-reg-email">E-posta Adresi</label>
+            <input type="email" id="teacher-reg-email" placeholder="ornek@okul.k12.tr" autocomplete="email" />
+            <label for="teacher-reg-pass">Yeni Şifre Oluştur</label>
+            <input type="password" id="teacher-reg-pass" placeholder="En az 4 karakter" autocomplete="new-password" />
+            <label for="teacher-reg-pass2">Şifre Tekrar</label>
+            <input type="password" id="teacher-reg-pass2" placeholder="Şifreyi tekrar girin" autocomplete="new-password" />
+            <div class="auth-error hidden" id="teacher-reg-error"></div>
+            <div class="auth-info hidden" id="teacher-reg-info"></div>
+            <button id="btn-register-teacher" class="btn btn-teacher auth-submit">📝 Kayıt Ol ve Giriş Yap</button>
           </div>
         </div>
       </div>
@@ -242,7 +266,7 @@
       <div class="stars-row">🔐</div>
       <h2 id="unlock-title">Öğretmen Onayı Gerekli</h2>
       <p id="unlock-desc" class="modal-subtitle">Örnek çözümü açmak için öğretmen şifresini girin.</p>
-      <input type="password" id="unlock-pass-input" class="modal-input" placeholder="Öğretmen şifresi (fen2026)" />
+      <input type="password" id="unlock-pass-input" class="modal-input" placeholder="Öğretmen şifreniz" />
       <div class="auth-error hidden" id="unlock-error">Hatalı şifre! Tekrar deneyin.</div>
       <div class="modal-actions" style="margin-top:16px;">
         <button id="btn-unlock-cancel" class="btn btn-outline">İptal</button>
@@ -279,7 +303,7 @@
           <thead>
             <tr>
               <th>Tarih / Saat</th>
-              <th>Öğrenci (Sınıf)</th>
+              <th>Öğrenci (Grup No)</th>
               <th>Görev</th>
               <th>Sonuç</th>
               <th>Fen Puanı</th>

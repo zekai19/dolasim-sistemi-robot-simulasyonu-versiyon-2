@@ -3,8 +3,30 @@
  * Öğretmen/Öğrenci Girişi, Birim Tabanlı Parkur, Sağ Tık/Sıralama, XLS/PDF Rapor
  * ========================================================================== */
 
-const TEACHER_PASS = 'fen2026';
+const DEFAULT_TEACHER_PASS = 'fen2026';
+const TEACHER_ACCOUNT_KEY = 'dolasim_v2_teacher_account';
 const LOG_STORAGE_KEY = 'dolasim_v2_process_logs';
+
+function getTeacherAccount() {
+  try {
+    return JSON.parse(localStorage.getItem(TEACHER_ACCOUNT_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function saveTeacherAccount(email, password) {
+  try {
+    localStorage.setItem(TEACHER_ACCOUNT_KEY, JSON.stringify({ email, password }));
+  } catch {
+    // ignore
+  }
+}
+
+function getActiveTeacherPassword() {
+  const acc = getTeacherAccount();
+  return acc && acc.password ? acc.password : DEFAULT_TEACHER_PASS;
+}
 
 // --- 1. YENİ HARİTA DÜĞÜMLERİ VE DAMAR YOLLARI (Yüzde % cinsinden 0..100) ---
 const NODES = {
@@ -308,8 +330,21 @@ const el = {
   authScreen: document.getElementById('auth-screen'),
   studentName: document.getElementById('student-name'),
   studentClass: document.getElementById('student-class'),
+  tabTeacherLogin: document.getElementById('tab-teacher-login'),
+  tabTeacherRegister: document.getElementById('tab-teacher-register'),
+  teacherLoginForm: document.getElementById('teacher-login-form'),
+  teacherRegisterForm: document.getElementById('teacher-register-form'),
+  teacherEmail: document.getElementById('teacher-email'),
   teacherPass: document.getElementById('teacher-pass'),
   teacherLoginError: document.getElementById('teacher-login-error'),
+  teacherLoginInfo: document.getElementById('teacher-login-info'),
+  btnForgotPass: document.getElementById('btn-forgot-pass'),
+  teacherRegEmail: document.getElementById('teacher-reg-email'),
+  teacherRegPass: document.getElementById('teacher-reg-pass'),
+  teacherRegPass2: document.getElementById('teacher-reg-pass2'),
+  teacherRegError: document.getElementById('teacher-reg-error'),
+  teacherRegInfo: document.getElementById('teacher-reg-info'),
+  btnRegisterTeacher: document.getElementById('btn-register-teacher'),
   btnLoginStudent: document.getElementById('btn-login-student'),
   btnLoginTeacher: document.getElementById('btn-login-teacher'),
   userRoleBadge: document.getElementById('user-role-badge'),
@@ -396,29 +431,111 @@ function bindEvents() {
   // Giriş Ekranı
   el.btnLoginStudent.addEventListener('click', () => {
     const name = el.studentName.value.trim() || 'Öğrenci';
-    const cls = el.studentClass.value.trim() || '7. Sınıf';
+    const cls = el.studentClass.value.trim() || 'Grup 1';
     state.user = { role: 'student', name, classInfo: cls };
     state.sampleUnlocked = false;
     applyRoleUI();
     el.authScreen.classList.add('hidden');
   });
 
+  // Öğretmen Giriş / Kayıt Sekme Geçişi
+  el.tabTeacherLogin.addEventListener('click', () => {
+    el.tabTeacherLogin.classList.add('active');
+    el.tabTeacherRegister.classList.remove('active');
+    el.teacherLoginForm.classList.remove('hidden');
+    el.teacherRegisterForm.classList.add('hidden');
+  });
+
+  el.tabTeacherRegister.addEventListener('click', () => {
+    el.tabTeacherRegister.classList.add('active');
+    el.tabTeacherLogin.classList.remove('active');
+    el.teacherRegisterForm.classList.remove('hidden');
+    el.teacherLoginForm.classList.add('hidden');
+  });
+
+  // Öğretmen Kayıt Ol
+  el.btnRegisterTeacher.addEventListener('click', () => {
+    const email = el.teacherRegEmail.value.trim();
+    const p1 = el.teacherRegPass.value;
+    const p2 = el.teacherRegPass2.value;
+    el.teacherRegError.classList.add('hidden');
+    el.teacherRegInfo.classList.add('hidden');
+
+    if (!email || !email.includes('@')) {
+      el.teacherRegError.textContent = 'Lütfen geçerli bir e-posta adresi girin.';
+      el.teacherRegError.classList.remove('hidden');
+      return;
+    }
+    if (p1.length < 4) {
+      el.teacherRegError.textContent = 'Şifre en az 4 karakter olmalıdır.';
+      el.teacherRegError.classList.remove('hidden');
+      return;
+    }
+    if (p1 !== p2) {
+      el.teacherRegError.textContent = 'Girdiğiniz şifreler eşleşmiyor!';
+      el.teacherRegError.classList.remove('hidden');
+      return;
+    }
+
+    saveTeacherAccount(email, p1);
+    state.user = { role: 'teacher', name: 'Öğretmen', classInfo: email };
+    state.sampleUnlocked = true;
+    applyRoleUI();
+    el.authScreen.classList.add('hidden');
+  });
+
+  // Öğretmen Giriş Yap
   el.btnLoginTeacher.addEventListener('click', () => {
-    if (el.teacherPass.value === TEACHER_PASS) {
+    const acc = getTeacherAccount();
+    const expectedPass = getActiveTeacherPassword();
+    const enteredEmail = el.teacherEmail.value.trim();
+
+    if (acc && enteredEmail && acc.email.toLowerCase() !== enteredEmail.toLowerCase()) {
+      el.teacherLoginError.textContent = 'Kayıtlı e-posta adresi eşleşmiyor!';
+      el.teacherLoginError.classList.remove('hidden');
+      return;
+    }
+
+    if (el.teacherPass.value === expectedPass) {
       el.teacherLoginError.classList.add('hidden');
-      state.user = { role: 'teacher', name: 'Öğretmen', classInfo: 'Yönetici' };
+      el.teacherLoginInfo.classList.add('hidden');
+      state.user = { role: 'teacher', name: 'Öğretmen', classInfo: acc?.email || 'Yönetici' };
       state.sampleUnlocked = true;
       applyRoleUI();
       el.authScreen.classList.add('hidden');
     } else {
+      el.teacherLoginError.textContent = 'Hatalı öğretmen şifresi!';
       el.teacherLoginError.classList.remove('hidden');
     }
+  });
+
+  // Şifremi Unuttum (E-posta ile Gönder)
+  el.btnForgotPass.addEventListener('click', () => {
+    el.teacherLoginError.classList.add('hidden');
+    const acc = getTeacherAccount();
+    const targetEmail = el.teacherEmail.value.trim() || acc?.email || '';
+    if (!targetEmail || !targetEmail.includes('@')) {
+      el.teacherLoginError.textContent = 'Şifre gönderimi için lütfen e-posta adresinizi girin.';
+      el.teacherLoginError.classList.remove('hidden');
+      return;
+    }
+    const passToSend = getActiveTeacherPassword();
+    const subject = encodeURIComponent('Dolaşım Sistemi Robot Simülasyonu - Öğretmen Şifreniz');
+    const body = encodeURIComponent(
+      `Merhaba,\n\nDolaşım Sistemi Robot Simülasyonu (Versiyon 2) öğretmen şifreniz: ${passToSend}\n\nİyi dersler dileriz.`
+    );
+    window.location.href = `mailto:${encodeURIComponent(targetEmail)}?subject=${subject}&body=${body}`;
+    el.teacherLoginInfo.textContent = `📧 ${targetEmail} adresine şifre gönderimi için e-posta uygulamanız başlatıldı.`;
+    el.teacherLoginInfo.classList.remove('hidden');
   });
 
   el.btnLogout.addEventListener('click', () => {
     if (state.running) stopSimulation();
     el.teacherPass.value = '';
     el.teacherLoginError.classList.add('hidden');
+    el.teacherLoginInfo.classList.add('hidden');
+    const acc = getTeacherAccount();
+    if (acc?.email) el.teacherEmail.value = acc.email;
     el.authScreen.classList.remove('hidden');
   });
 
@@ -568,7 +685,7 @@ function openUnlockModal(purpose) {
 }
 
 function handleUnlockConfirm() {
-  if (el.unlockPassInput.value === TEACHER_PASS) {
+  if (el.unlockPassInput.value === getActiveTeacherPassword()) {
     state.sampleUnlocked = true;
     applyRoleUI();
     el.unlockModal.classList.add('hidden');
@@ -661,7 +778,7 @@ function exportReportXLS() {
       <table border="1">
         <thead>
           <tr style="background:#0f172a;color:#ffffff;font-weight:bold;">
-            <th>Tarih / Saat</th><th>Öğrenci (Sınıf)</th><th>Görev</th><th>Sonuç</th><th>Fen Puanı</th><th>Verimlilik</th><th>Blok Sayısı</th><th>Detay / Hata Açıklaması</th>
+            <th>Tarih / Saat</th><th>Öğrenci (Grup No)</th><th>Görev</th><th>Sonuç</th><th>Fen Puanı</th><th>Verimlilik</th><th>Blok Sayısı</th><th>Detay / Hata Açıklaması</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
