@@ -1,7 +1,10 @@
 /* ============================================================================
  * Dolaşım Sistemi Robot Simülasyonu — Versiyon 2
- * Yeni Çakışmasız Parkur (parkur_v2.jpg), Birim Tabanlı Hareket ve Yavaş O2/CO2 Efektleri
+ * Öğretmen/Öğrenci Girişi, Birim Tabanlı Parkur, Sağ Tık/Sıralama, XLS/PDF Rapor
  * ========================================================================== */
+
+const TEACHER_PASS = 'fen2026';
+const LOG_STORAGE_KEY = 'dolasim_v2_process_logs';
 
 // --- 1. YENİ HARİTA DÜĞÜMLERİ VE DAMAR YOLLARI (Yüzde % cinsinden 0..100) ---
 const NODES = {
@@ -21,32 +24,18 @@ const NODES = {
   sol_kulakcik: { x: 58.0, y: 41.5, label: 'Sol Kulakçık', zone: 'heart_la' }
 };
 
-// Yön açıları: 0 = Sağ (+X), 90 = Aşağı (+Y), 180 = Sol (-X), -90 = Yukarı (-Y)
 const EDGES = [
-  // Büyük Dolaşım (Kırmızı - Temiz Kan)
   { id: 'e1', from: 'sol_karincik', to: 'aort_cikis_sag', dir: 0, color: 'red', units: 4 },
   { id: 'e2', from: 'aort_cikis_sag', to: 'aort_alt_sag', dir: 90, color: 'red', units: 5 },
   { id: 'e3', from: 'aort_alt_sag', to: 'vucut_giris', dir: 180, color: 'red', units: 4 },
-
-  // Vücut Organları Geçişi (Kırmızı -> Mavi)
   { id: 'e4', from: 'vucut_giris', to: 'toplar_alt_sol', dir: 180, color: 'blue', units: 5, requiresExchange: 'body' },
-
-  // Büyük Dolaşım Dönüşü (Mavi - Kirli Kan)
   { id: 'e5', from: 'toplar_alt_sol', to: 'toplar_ust_sol', dir: -90, color: 'blue', units: 8 },
   { id: 'e6', from: 'toplar_ust_sol', to: 'sag_kulakcik', dir: 0, color: 'blue', units: 3 },
-
-  // Kalp İçi Geçiş (Sağ Kulakçık -> Sağ Karıncık)
   { id: 'e7', from: 'sag_kulakcik', to: 'sag_karincik', dir: 90, color: 'blue', units: 3 },
-
-  // Küçük Dolaşım (Mavi - Kirli Kan)
   { id: 'e8', from: 'sag_karincik', to: 'akciger_alt_sol', dir: 180, color: 'blue', units: 4 },
   { id: 'e9', from: 'akciger_alt_sol', to: 'akciger_ust_sol', dir: -90, color: 'blue', units: 8 },
   { id: 'e10', from: 'akciger_ust_sol', to: 'akciger_giris', dir: 0, color: 'blue', units: 3 },
-
-  // Akciğer Geçişi (Mavi -> Kırmızı)
   { id: 'e11', from: 'akciger_giris', to: 'akciger_ust_sag', dir: 0, color: 'red', units: 7, requiresExchange: 'lungs' },
-
-  // Küçük Dolaşım Dönüşü (Kırmızı - Temiz Kan)
   { id: 'e12', from: 'akciger_ust_sag', to: 'akciger_orta_sag', dir: 90, color: 'red', units: 5 },
   { id: 'e13', from: 'akciger_orta_sag', to: 'sol_kulakcik', dir: 180, color: 'red', units: 4 },
   { id: 'e14', from: 'sol_kulakcik', to: 'sol_karincik', dir: 90, color: 'red', units: 3 }
@@ -147,7 +136,7 @@ const MISSIONS = {
   }
 };
 
-// --- 3. REVİZE EDİLMİŞ BLOK PALETİ (Çizgiyi Takip Et Kaldırıldı!) ---
+// --- 3. BLOK PALETİ (Kan Durumu = Yeşil, Gaz Değişimi = Mor) ---
 const BLOCK_DEFS = [
   {
     type: 'move_units',
@@ -171,6 +160,7 @@ const BLOCK_DEFS = [
     label: '90° Sola Dön',
     isContainer: false
   },
+  // Kan Durumu Blokları -> YEŞİL (cat-science)
   {
     type: 'set_clean',
     category: 'science',
@@ -181,24 +171,26 @@ const BLOCK_DEFS = [
   {
     type: 'set_dirty',
     category: 'science',
-    cssCat: 'cat-sensor',
+    cssCat: 'cat-science',
     label: 'Kan Durumu: Kirli Kan (Mavi LED Yak)',
     isContainer: false
   },
+  // Gaz Değişimi Blokları -> MOR (cat-sensor)
   {
     type: 'exchange_lungs',
-    category: 'science',
-    cssCat: 'cat-science',
+    category: 'gas',
+    cssCat: 'cat-sensor',
     label: 'Akciğerlerde Gaz Değişimi Yap (CO₂ Bırak, O₂ Al)',
     isContainer: false
   },
   {
     type: 'exchange_body',
-    category: 'science',
+    category: 'gas',
     cssCat: 'cat-sensor',
     label: 'Vücut Hücrelerinde Madde Alışverişi Yap (O₂ Bırak, CO₂ Al)',
     isContainer: false
   },
+  // Kontrol Blokları -> TURUNCU (cat-control)
   {
     type: 'repeat',
     category: 'control',
@@ -235,15 +227,34 @@ function mkBlock(type, params = {}, children = []) {
   };
 }
 
+function cloneBlockDeep(blk) {
+  return {
+    id: 'blk_' + (uidCounter++),
+    type: blk.type,
+    params: { ...(blk.params || {}) },
+    children: (blk.children || []).map(cloneBlockDeep)
+  };
+}
+
 // --- 4. UYGULAMA DURUMU (STATE) ---
 const state = {
+  user: {
+    role: 'student', // 'student' | 'teacher'
+    name: 'Misafir Öğrenci',
+    classInfo: '-'
+  },
+  sampleUnlocked: false,
+  unlockPurpose: 'sample', // 'sample' | 'report'
   missionId: 1,
   activeCat: 'all',
   showGrid: true,
   program: [],
+  clipboard: null,
+  ctxTarget: null, // { list, index, block }
   running: false,
   abortFlag: false,
   speed: 1,
+  logs: loadLogs(),
   robot: {
     nodeId: 'sol_karincik',
     edgeId: null,
@@ -258,10 +269,55 @@ const state = {
   }
 };
 
+function loadLogs() {
+  try {
+    return JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveLogs() {
+  try {
+    localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(state.logs));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function addProcessLog(status, details, scienceScore = '-', efficiencyScore = '-') {
+  const m = MISSIONS[state.missionId];
+  const entry = {
+    timestamp: new Date().toLocaleString('tr-TR'),
+    student: state.user.role === 'teacher'
+      ? 'Öğretmen (Demo)'
+      : `${state.user.name} (${state.user.classInfo})`,
+    mission: m.title,
+    status, // 'Başarılı' | 'Hata'
+    scienceScore,
+    efficiencyScore,
+    blockCount: countBlocks(state.program),
+    details
+  };
+  state.logs.unshift(entry);
+  saveLogs();
+}
+
 // --- 5. DOM REFERANSLARI ---
 const el = {
+  authScreen: document.getElementById('auth-screen'),
+  studentName: document.getElementById('student-name'),
+  studentClass: document.getElementById('student-class'),
+  teacherPass: document.getElementById('teacher-pass'),
+  teacherLoginError: document.getElementById('teacher-login-error'),
+  btnLoginStudent: document.getElementById('btn-login-student'),
+  btnLoginTeacher: document.getElementById('btn-login-teacher'),
+  userRoleBadge: document.getElementById('user-role-badge'),
+  btnLogout: document.getElementById('btn-logout'),
+
   paletteList: document.getElementById('palette-list'),
   rootStack: document.getElementById('root-stack'),
+  workspaceCanvas: document.getElementById('workspace-canvas'),
   emptyPlaceholder: document.getElementById('empty-placeholder'),
   blockCounter: document.getElementById('block-counter'),
   robotWrapper: document.getElementById('robot-wrapper'),
@@ -283,6 +339,30 @@ const el = {
   btnSample: document.getElementById('btn-sample'),
   btnClear: document.getElementById('btn-clear'),
   btnGridToggle: document.getElementById('btn-grid-toggle'),
+  btnReport: document.getElementById('btn-report'),
+
+  ctxMenu: document.getElementById('block-context-menu'),
+  ctxPaste: document.getElementById('ctx-paste'),
+
+  unlockModal: document.getElementById('unlock-modal'),
+  unlockTitle: document.getElementById('unlock-title'),
+  unlockDesc: document.getElementById('unlock-desc'),
+  unlockPassInput: document.getElementById('unlock-pass-input'),
+  unlockError: document.getElementById('unlock-error'),
+  btnUnlockCancel: document.getElementById('btn-unlock-cancel'),
+  btnUnlockConfirm: document.getElementById('btn-unlock-confirm'),
+
+  reportModal: document.getElementById('report-modal'),
+  repTotal: document.getElementById('rep-total'),
+  repSuccess: document.getElementById('rep-success'),
+  repErrors: document.getElementById('rep-errors'),
+  repAvgSci: document.getElementById('rep-avg-sci'),
+  reportTbody: document.getElementById('report-tbody'),
+  btnExportXls: document.getElementById('btn-export-xls'),
+  btnExportPdf: document.getElementById('btn-export-pdf'),
+  btnClearLogs: document.getElementById('btn-clear-logs'),
+  btnReportClose: document.getElementById('btn-report-close'),
+
   feedbackToast: document.getElementById('feedback-toast'),
   feedbackIcon: document.getElementById('feedback-icon'),
   feedbackTitle: document.getElementById('feedback-title'),
@@ -298,6 +378,7 @@ const el = {
   resultTip: document.getElementById('result-tip'),
   btnModalRetry: document.getElementById('btn-modal-retry'),
   btnModalNext: document.getElementById('btn-modal-next'),
+  btnModalReport: document.getElementById('btn-modal-report'),
   helpModal: document.getElementById('help-modal'),
   btnHelp: document.getElementById('btn-help'),
   btnHelpClose: document.getElementById('btn-help-close')
@@ -312,6 +393,36 @@ function init() {
 }
 
 function bindEvents() {
+  // Giriş Ekranı
+  el.btnLoginStudent.addEventListener('click', () => {
+    const name = el.studentName.value.trim() || 'Öğrenci';
+    const cls = el.studentClass.value.trim() || '7. Sınıf';
+    state.user = { role: 'student', name, classInfo: cls };
+    state.sampleUnlocked = false;
+    applyRoleUI();
+    el.authScreen.classList.add('hidden');
+  });
+
+  el.btnLoginTeacher.addEventListener('click', () => {
+    if (el.teacherPass.value === TEACHER_PASS) {
+      el.teacherLoginError.classList.add('hidden');
+      state.user = { role: 'teacher', name: 'Öğretmen', classInfo: 'Yönetici' };
+      state.sampleUnlocked = true;
+      applyRoleUI();
+      el.authScreen.classList.add('hidden');
+    } else {
+      el.teacherLoginError.classList.remove('hidden');
+    }
+  });
+
+  el.btnLogout.addEventListener('click', () => {
+    if (state.running) stopSimulation();
+    el.teacherPass.value = '';
+    el.teacherLoginError.classList.add('hidden');
+    el.authScreen.classList.remove('hidden');
+  });
+
+  // Görev ve Kategori Sekmeleri
   document.querySelectorAll('.mission-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       if (state.running) stopSimulation();
@@ -353,12 +464,49 @@ function bindEvents() {
     renderWorkspace();
   });
 
+  // Örnek Çözüm (Öğretmen Kilidi Kontrollü)
   el.btnSample.addEventListener('click', () => {
     if (state.running) stopSimulation();
-    const m = MISSIONS[state.missionId];
-    state.program = m.sample();
-    renderWorkspace();
-    showFeedback('info', 'Örnek Algoritma Yüklendi', 'Birim sayılarını inceleyebilir veya "Başlat" butonuna basarak robotu izleyebilirsin.');
+    if (state.sampleUnlocked || state.user.role === 'teacher') {
+      loadSampleSolution();
+    } else {
+      openUnlockModal('sample');
+    }
+  });
+
+  // Rapor Ekranı (Öğretmen Kilidi Kontrollü)
+  el.btnReport.addEventListener('click', () => {
+    if (state.user.role === 'teacher' || state.sampleUnlocked) {
+      openReportModal();
+    } else {
+      openUnlockModal('report');
+    }
+  });
+
+  el.btnModalReport.addEventListener('click', () => {
+    el.resultModal.classList.add('hidden');
+    if (state.user.role === 'teacher' || state.sampleUnlocked) {
+      openReportModal();
+    } else {
+      openUnlockModal('report');
+    }
+  });
+
+  // Şifre Onay Modalı
+  el.btnUnlockCancel.addEventListener('click', () => el.unlockModal.classList.add('hidden'));
+  el.btnUnlockConfirm.addEventListener('click', handleUnlockConfirm);
+  el.unlockPassInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') handleUnlockConfirm();
+  });
+
+  // Rapor Modalı İşlemleri
+  el.btnReportClose.addEventListener('click', () => el.reportModal.classList.add('hidden'));
+  el.btnExportXls.addEventListener('click', exportReportXLS);
+  el.btnExportPdf.addEventListener('click', () => window.print());
+  el.btnClearLogs.addEventListener('click', () => {
+    state.logs = [];
+    saveLogs();
+    renderReportTable();
   });
 
   el.feedbackClose.addEventListener('click', hideFeedback);
@@ -375,10 +523,161 @@ function bindEvents() {
   el.btnHelp.addEventListener('click', () => el.helpModal.classList.remove('hidden'));
   el.btnHelpClose.addEventListener('click', () => el.helpModal.classList.add('hidden'));
 
+  // Sağ Tık Bağlam Menüsü Kapatma & Eylemleri
+  document.addEventListener('click', () => el.ctxMenu.classList.add('hidden'));
+  el.workspaceCanvas.addEventListener('contextmenu', e => {
+    if (e.target.closest('.code-block')) return;
+    e.preventDefault();
+    openContextMenu(e.clientX, e.clientY, { list: state.program, index: state.program.length - 1, block: null });
+  });
+
+  el.ctxMenu.querySelectorAll('.ctx-item').forEach(item => {
+    item.addEventListener('click', e => {
+      e.stopPropagation();
+      handleContextAction(item.dataset.action);
+      el.ctxMenu.classList.add('hidden');
+    });
+  });
+
   setupDropZone(el.rootStack, () => state.program);
 }
 
-// --- 7. BİRİM ÇİZGİLERİ (UNIT GRID) OLUŞTURMA ---
+function applyRoleUI() {
+  if (state.user.role === 'teacher') {
+    el.userRoleBadge.textContent = '👩‍🏫 Öğretmen Modu • Tüm Çözümler & Raporlar Açık';
+    el.btnSample.innerHTML = '💡 Örnek Çözüm';
+  } else {
+    el.userRoleBadge.textContent = `👩‍🎓 ${state.user.name} (${state.user.classInfo})`;
+    el.btnSample.innerHTML = state.sampleUnlocked ? '🔓 Örnek Çözüm' : '🔒 Örnek Çözüm';
+  }
+}
+
+function openUnlockModal(purpose) {
+  state.unlockPurpose = purpose;
+  el.unlockPassInput.value = '';
+  el.unlockError.classList.add('hidden');
+  if (purpose === 'sample') {
+    el.unlockTitle.textContent = 'Örnek Çözüm Kilitli';
+    el.unlockDesc.textContent = 'Örnek kodları görüntülemek için öğretmen şifresini girin.';
+  } else {
+    el.unlockTitle.textContent = 'Öğretmen Rapor Ekranı';
+    el.unlockDesc.textContent = 'Süreç ve hata raporlarını görmek için öğretmen şifresini girin.';
+  }
+  el.unlockModal.classList.remove('hidden');
+  setTimeout(() => el.unlockPassInput.focus(), 50);
+}
+
+function handleUnlockConfirm() {
+  if (el.unlockPassInput.value === TEACHER_PASS) {
+    state.sampleUnlocked = true;
+    applyRoleUI();
+    el.unlockModal.classList.add('hidden');
+    if (state.unlockPurpose === 'sample') {
+      loadSampleSolution();
+    } else {
+      openReportModal();
+    }
+  } else {
+    el.unlockError.classList.remove('hidden');
+  }
+}
+
+function loadSampleSolution() {
+  const m = MISSIONS[state.missionId];
+  state.program = m.sample();
+  renderWorkspace();
+  showFeedback('info', 'Örnek Algoritma Yüklendi', 'Birim sayılarını inceleyebilir veya "Başlat" butonuna basarak robotu izleyebilirsin.');
+}
+
+// --- 7. RAPOR EKRANI VE XLS/PDF DIŞA AKTARIM ---
+function openReportModal() {
+  renderReportTable();
+  el.reportModal.classList.remove('hidden');
+}
+
+function renderReportTable() {
+  const logs = state.logs;
+  const total = logs.length;
+  const okLogs = logs.filter(l => l.status === 'Başarılı');
+  const errLogs = logs.filter(l => l.status === 'Hata');
+  const avgSci = okLogs.length
+    ? Math.round(okLogs.reduce((s, l) => s + Number(l.scienceScore || 0), 0) / okLogs.length)
+    : '-';
+
+  el.repTotal.textContent = total;
+  el.repSuccess.textContent = okLogs.length;
+  el.repErrors.textContent = errLogs.length;
+  el.repAvgSci.textContent = avgSci === '-' ? '-' : `${avgSci} / 100`;
+
+  el.reportTbody.innerHTML = '';
+  if (logs.length === 0) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Henüz simülasyon kaydı bulunmuyor.</td>`;
+    el.reportTbody.appendChild(tr);
+    return;
+  }
+
+  logs.forEach(l => {
+    const tr = document.createElement('tr');
+    const pillCls = l.status === 'Başarılı' ? 'status-ok' : 'status-err';
+    tr.innerHTML = `
+      <td>${l.timestamp}</td>
+      <td>${escapeHtml(l.student)}</td>
+      <td>${escapeHtml(l.mission)}</td>
+      <td><span class="status-pill ${pillCls}">${l.status}</span></td>
+      <td>${l.scienceScore}</td>
+      <td>${l.efficiencyScore}</td>
+      <td>${l.blockCount}</td>
+      <td>${escapeHtml(l.details)}</td>
+    `;
+    el.reportTbody.appendChild(tr);
+  });
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function exportReportXLS() {
+  const rows = state.logs.map(l => `
+    <tr>
+      <td>${escapeHtml(l.timestamp)}</td>
+      <td>${escapeHtml(l.student)}</td>
+      <td>${escapeHtml(l.mission)}</td>
+      <td>${escapeHtml(l.status)}</td>
+      <td>${escapeHtml(l.scienceScore)}</td>
+      <td>${escapeHtml(l.efficiencyScore)}</td>
+      <td>${escapeHtml(l.blockCount)}</td>
+      <td>${escapeHtml(l.details)}</td>
+    </tr>`).join('');
+
+  const html = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="UTF-8"></head>
+    <body>
+      <table border="1">
+        <thead>
+          <tr style="background:#0f172a;color:#ffffff;font-weight:bold;">
+            <th>Tarih / Saat</th><th>Öğrenci (Sınıf)</th><th>Görev</th><th>Sonuç</th><th>Fen Puanı</th><th>Verimlilik</th><th>Blok Sayısı</th><th>Detay / Hata Açıklaması</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </body></html>`;
+
+  const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Dolasim_Sistemi_Rapor_${new Date().toISOString().slice(0, 10)}.xls`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// --- 8. BİRİM ÇİZGİLERİ (UNIT GRID) ---
 function renderUnitGrid() {
   el.unitGridLayer.innerHTML = '';
   const ns = 'http://www.w3.org/2000/svg';
@@ -390,7 +689,6 @@ function renderUnitGrid() {
     const dy = b.y - a.y;
     const isHoriz = Math.abs(dx) > Math.abs(dy);
 
-    // Her birim arası beyaz bölme çizgisi (tick)
     for (let u = 1; u < edge.units; u++) {
       const t = u / edge.units;
       const px = a.x + dx * t;
@@ -398,15 +696,11 @@ function renderUnitGrid() {
 
       const tick = document.createElementNS(ns, 'line');
       if (isHoriz) {
-        tick.setAttribute('x1', px);
-        tick.setAttribute('y1', py - 1.1);
-        tick.setAttribute('x2', px);
-        tick.setAttribute('y2', py + 1.1);
+        tick.setAttribute('x1', px); tick.setAttribute('y1', py - 1.1);
+        tick.setAttribute('x2', px); tick.setAttribute('y2', py + 1.1);
       } else {
-        tick.setAttribute('x1', px - 1.5);
-        tick.setAttribute('y1', py);
-        tick.setAttribute('x2', px + 1.5);
-        tick.setAttribute('y2', py);
+        tick.setAttribute('x1', px - 1.5); tick.setAttribute('y1', py);
+        tick.setAttribute('x2', px + 1.5); tick.setAttribute('y2', py);
       }
       tick.setAttribute('stroke', '#ffffff');
       tick.setAttribute('stroke-width', '0.55');
@@ -414,7 +708,6 @@ function renderUnitGrid() {
       el.unitGridLayer.appendChild(tick);
     }
 
-    // Segment ortasına birim sayısı rozeti
     const mx = (a.x + b.x) / 2;
     const my = (a.y + b.y) / 2;
     const ox = isHoriz ? 0 : 3.2;
@@ -441,7 +734,7 @@ function renderUnitGrid() {
   });
 }
 
-// --- 8. GÖREV VE ROBOT DURUMU ---
+// --- 9. GÖREV VE ROBOT DURUMU ---
 function selectMission(id) {
   state.missionId = id;
   document.querySelectorAll('.mission-tab').forEach(btn => {
@@ -521,7 +814,7 @@ function renderLandmarks() {
   });
 }
 
-// --- 9. PALET VE ÇALIŞMA ALANI OLUŞTURMA ---
+// --- 10. PALET, ÇALIŞMA ALANI, SAĞ TIK MENÜ VE SIRALAMA OKLARI ---
 function renderPalette() {
   el.paletteList.innerHTML = '';
   const filtered = BLOCK_DEFS.filter(d => state.activeCat === 'all' || d.category === state.activeCat);
@@ -593,6 +886,13 @@ function createBlockElement(blk, parentList, index) {
     e.dataTransfer.effectAllowed = 'move';
   });
 
+  // Sağ tık bağlam menüsü
+  elBlk.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    openContextMenu(e.clientX, e.clientY, { list: parentList, index, block: blk });
+  });
+
   if (def.isContainer) {
     const header = document.createElement('div');
     header.className = 'c-block-header';
@@ -621,8 +921,7 @@ function createBlockElement(blk, parentList, index) {
       labelRow.append('🔀 Eğer (Çizgi Rengi == ', sel, ') İse');
     }
 
-    const delBtn = createDeleteBtn(parentList, index);
-    header.append(labelRow, delBtn);
+    header.append(labelRow, createBlockActions(parentList, index));
 
     const body = document.createElement('div');
     body.className = 'c-block-body';
@@ -656,30 +955,121 @@ function createBlockElement(blk, parentList, index) {
     });
     inp.addEventListener('click', e => e.stopPropagation());
     labelRow.append('➡️ İleri Git ', inp, ' birim');
-    const delBtn = createDeleteBtn(parentList, index);
-    elBlk.append(labelRow, delBtn);
+    elBlk.append(labelRow, createBlockActions(parentList, index));
   } else {
     const span = document.createElement('span');
     span.textContent = def.label;
-    const delBtn = createDeleteBtn(parentList, index);
-    elBlk.append(span, delBtn);
+    elBlk.append(span, createBlockActions(parentList, index));
   }
 
   return elBlk;
 }
 
-function createDeleteBtn(parentList, index) {
-  const btn = document.createElement('button');
-  btn.className = 'block-del-btn';
-  btn.title = 'Bloğu Sil';
-  btn.textContent = '✕';
-  btn.addEventListener('click', e => {
+function createBlockActions(parentList, index) {
+  const wrap = document.createElement('div');
+  wrap.className = 'block-actions';
+
+  const upBtn = document.createElement('button');
+  upBtn.className = 'block-move-btn';
+  upBtn.title = 'Yukarı Taşı';
+  upBtn.textContent = '▲';
+  upBtn.disabled = index === 0;
+  upBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (state.running || index <= 0) return;
+    [parentList[index - 1], parentList[index]] = [parentList[index], parentList[index - 1]];
+    renderWorkspace();
+  });
+
+  const downBtn = document.createElement('button');
+  downBtn.className = 'block-move-btn';
+  downBtn.title = 'Aşağı Taşı';
+  downBtn.textContent = '▼';
+  downBtn.disabled = index === parentList.length - 1;
+  downBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (state.running || index >= parentList.length - 1) return;
+    [parentList[index], parentList[index + 1]] = [parentList[index + 1], parentList[index]];
+    renderWorkspace();
+  });
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'block-del-btn';
+  delBtn.title = 'Bloğu Sil';
+  delBtn.textContent = '✕';
+  delBtn.addEventListener('click', e => {
     e.stopPropagation();
     if (state.running) return;
     parentList.splice(index, 1);
     renderWorkspace();
   });
-  return btn;
+
+  wrap.append(upBtn, downBtn, delBtn);
+  return wrap;
+}
+
+function openContextMenu(x, y, target) {
+  state.ctxTarget = target;
+  el.ctxPaste.disabled = !state.clipboard;
+  const hasBlock = Boolean(target.block);
+  el.ctxMenu.querySelectorAll('.ctx-item').forEach(btn => {
+    const act = btn.dataset.action;
+    if (act === 'paste') {
+      btn.disabled = !state.clipboard;
+    } else if (act === 'move-up') {
+      btn.disabled = !hasBlock || target.index <= 0;
+    } else if (act === 'move-down') {
+      btn.disabled = !hasBlock || target.index >= target.list.length - 1;
+    } else {
+      btn.disabled = !hasBlock;
+    }
+  });
+
+  el.ctxMenu.style.left = Math.min(x, window.innerWidth - 190) + 'px';
+  el.ctxMenu.style.top = Math.min(y, window.innerHeight - 220) + 'px';
+  el.ctxMenu.classList.remove('hidden');
+}
+
+function handleContextAction(action) {
+  if (state.running || !state.ctxTarget) return;
+  const { list, index, block } = state.ctxTarget;
+
+  switch (action) {
+    case 'copy':
+      if (block) state.clipboard = cloneBlockDeep(block);
+      break;
+    case 'paste':
+      if (state.clipboard) {
+        const insertAt = block ? index + 1 : list.length;
+        list.splice(insertAt, 0, cloneBlockDeep(state.clipboard));
+        renderWorkspace();
+      }
+      break;
+    case 'duplicate':
+      if (block) {
+        list.splice(index + 1, 0, cloneBlockDeep(block));
+        renderWorkspace();
+      }
+      break;
+    case 'move-up':
+      if (block && index > 0) {
+        [list[index - 1], list[index]] = [list[index], list[index - 1]];
+        renderWorkspace();
+      }
+      break;
+    case 'move-down':
+      if (block && index < list.length - 1) {
+        [list[index], list[index + 1]] = [list[index + 1], list[index]];
+        renderWorkspace();
+      }
+      break;
+    case 'delete':
+      if (block) {
+        list.splice(index, 1);
+        renderWorkspace();
+      }
+      break;
+  }
 }
 
 function setupDropZone(zoneEl, getListFn) {
@@ -740,7 +1130,7 @@ function containsBlockId(list, targetId) {
   return false;
 }
 
-// --- 10. SİMÜLASYON YÜRÜTÜCÜ VE PEDAGOJİK HATA DENETİMİ ---
+// --- 11. SİMÜLASYON YÜRÜTÜCÜ VE PEDAGOJİK HATA DENETİMİ ---
 function normAngle(deg) {
   let a = ((deg % 360) + 360) % 360;
   if (a > 180) a -= 360;
@@ -769,6 +1159,7 @@ async function runSimulation() {
   } catch (err) {
     if (err.isPedagogical) {
       showFeedback('error', err.title, err.message);
+      addProcessLog('Hata', `${err.title}: ${err.message}`, '0 / 100', '-');
     } else {
       console.error(err);
     }
@@ -932,7 +1323,6 @@ async function moveOneUnit() {
       );
     }
 
-    // Pedagojik Fen Kontrolleri
     if (activeEdge.color === 'red' && r.blood === 'dirty' && !activeEdge.requiresExchange) {
       throw pedError(
         'Hata! Yanlış Damar Yolu',
@@ -990,24 +1380,28 @@ function evaluateMissionEnd() {
 
   if (!r.nodeId || !m.targetNodes.includes(r.nodeId)) {
     const loc = r.nodeId ? NODES[r.nodeId]?.label : 'Damar Hattı Ortası';
-    showFeedback(
-      'error',
-      'Hedefe Ulaşılamadı',
-      `Algoritman bitti ancak robot hedef noktaya ulaşamadı. Şu anki konum: ${loc}. Birim sayılarını kontrol et!`
-    );
+    const msg = `Algoritman bitti ancak robot hedef noktaya ulaşamadı. Şu anki konum: ${loc}. Birim sayılarını kontrol et!`;
+    showFeedback('error', 'Hedefe Ulaşılamadı', msg);
+    addProcessLog('Hata', `Hedefe Ulaşılamadı (${loc})`, '50', '-');
     return;
   }
 
   if (state.missionId === 1 && !r.didBodyExchange) {
-    showFeedback('error', 'Eksik Adım', 'Vücut organlarında madde alışverişi yapmayı unuttun!');
+    const msg = 'Vücut organlarında madde alışverişi yapmayı unuttun!';
+    showFeedback('error', 'Eksik Adım', msg);
+    addProcessLog('Hata', msg, '50', '-');
     return;
   }
   if (state.missionId === 2 && !r.didLungsExchange) {
-    showFeedback('error', 'Eksik Adım', 'Akciğerlerde gaz değişimi yapmayı unuttun!');
+    const msg = 'Akciğerlerde gaz değişimi yapmayı unuttun!';
+    showFeedback('error', 'Eksik Adım', msg);
+    addProcessLog('Hata', msg, '50', '-');
     return;
   }
   if (state.missionId === 3 && (!r.didBodyExchange || !r.didLungsExchange)) {
-    showFeedback('error', 'Eksik Adım', 'Tam tur için hem vücut organlarında hem de akciğerlerde değişim yapmalısın!');
+    const msg = 'Tam tur için hem vücut organlarında hem de akciğerlerde değişim yapmalısın!';
+    showFeedback('error', 'Eksik Adım', msg);
+    addProcessLog('Hata', msg, '50', '-');
     return;
   }
 
@@ -1016,6 +1410,8 @@ function evaluateMissionEnd() {
   const diff = Math.max(0, usedBlocks - m.optimalBlocks);
   const efficiencyScore = Math.max(60, Math.round(100 - diff * 3));
   const stars = efficiencyScore >= 90 ? 3 : efficiencyScore >= 75 ? 2 : 1;
+
+  addProcessLog('Başarılı', `${stars} Yıldız ile tamamlandı.`, String(scienceScore), String(efficiencyScore));
 
   el.resultStars.textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
   el.resultTitle.textContent = 'Tebrikler! Görev Başarıyla Tamamlandı!';
@@ -1029,7 +1425,7 @@ function evaluateMissionEnd() {
   el.resultModal.classList.remove('hidden');
 }
 
-// --- 11. ANİMASYON VE YAVAŞ O2/CO2 EFEKTLERİ ---
+// --- 12. ANİMASYON VE YAVAŞ O2/CO2 EFEKTLERİ ---
 function sleep(ms) {
   return new Promise(res => setTimeout(res, ms));
 }
@@ -1104,7 +1500,6 @@ async function animateRotate(targetAngle, baseMs) {
 }
 
 function showOrganExchangeEffect(x, y, mode) {
-  // 1. Organ etrafında yavaş nabız halkası
   const halo = document.createElement('div');
   halo.className = 'organ-halo';
   halo.style.left = (mode === 'lungs' ? 50 : 54) + '%';
@@ -1112,7 +1507,6 @@ function showOrganExchangeEffect(x, y, mode) {
   el.fxLayer.appendChild(halo);
   setTimeout(() => halo.remove(), 2900);
 
-  // 2. Anlaşılır bilgi kartı
   const card = document.createElement('div');
   card.className = 'exchange-card';
   card.style.left = '50%';
@@ -1133,7 +1527,6 @@ function showOrganExchangeEffect(x, y, mode) {
   el.fxLayer.appendChild(card);
   setTimeout(() => card.remove(), 2900);
 
-  // 3. Yavaş yüzen O2 / CO2 baloncukları
   const items = mode === 'lungs'
     ? [{ text: 'CO₂ ↑ Bırakıldı', cls: 'gas-co2', dx: -8 }, { text: 'O₂ ↓ Alındı', cls: 'gas-o2', dx: 12 }]
     : [{ text: 'O₂ ↓ Hücrelere', cls: 'gas-o2', dx: -8 }, { text: 'CO₂ ↑ Kana', cls: 'gas-co2', dx: 12 }];
