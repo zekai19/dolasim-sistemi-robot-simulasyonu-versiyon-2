@@ -1,0 +1,9 @@
+{
+  "name": "dolasim-sistemi-robot-simulasyonu-versiyon-2",
+  "version": "2.0.0",
+  "description": "7. Sınıf Fen Bilimleri - Dolaşım Sistemi Robot Simülasyonu (Versiyon 2: Birim Tabanlı Parkur ve Geliştirilmiş O2/CO2 Efektleri)",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve ."
+  }
+}

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dolaşım Sistemi Robot Simülasyonu — Versiyon 2</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Üst Başlık ve Görev Seçici -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">🫀</div>
+      <div class="brand-text">
+        <h1>Dolaşım Sistemi Robot Simülasyonu <span class="v2-pill">Versiyon 2</span></h1>
+        <span class="subtitle">7. Sınıf Fen Bilimleri &bull; Birim Tabanlı Blok Kodlama</span>
+      </div>
+    </div>
+
+    <nav class="mission-tabs" aria-label="Görev Seçimi">
+      <button class="mission-tab active" data-mission="1">
+        <span class="badge">Görev 1</span>
+        <span class="label">Büyük Kan Dolaşımı</span>
+      </button>
+      <button class="mission-tab" data-mission="2">
+        <span class="badge">Görev 2</span>
+        <span class="label">Küçük Kan Dolaşımı</span>
+      </button>
+      <button class="mission-tab" data-mission="3">
+        <span class="badge">Görev 3</span>
+        <span class="label">Tam Tur (Kesintisiz)</span>
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button id="btn-grid-toggle" class="btn btn-ghost" title="Birim Çizgilerini Göster/Gizle">
+        <span>📏</span> Birimler: Açık
+      </button>
+      <button id="btn-help" class="btn btn-ghost" title="Nasıl Oynanır?">
+        <span>❓</span> Yardım
+      </button>
+    </div>
+  </header>
+
+  <!-- Ana İki Panelli Çalışma Alanı -->
+  <main class="main-layout">
+    <!-- SOL PANEL: Simülasyon Sahnesi -->
+    <section class="stage-panel" aria-label="Simülasyon Sahnesi">
+      <!-- Görev Yönerge Çubuğu -->
+      <div class="mission-banner" id="mission-banner">
+        <div class="mission-banner-info">
+          <strong id="mission-title">Görev 1: Büyük Kan Dolaşımı (Vücut Rotası)</strong>
+          <p id="mission-desc">
+            Robotu kalbin sol karıncığından ("Başla") çıkar, parkurdaki birimleri sayarak kırmızı hat üzerinden vücut organlarına ulaştır, madde alışverişi yapıp mavi hatla sağ kulakçığa döndür.
+          </p>
+        </div>
+        <div class="stage-controls">
+          <button id="btn-run" class="btn btn-run" title="Algoritmayı Çalıştır (Yeşil Bayrak)">
+            <span class="flag-icon">🚩</span> Başlat
+          </button>
+          <button id="btn-stop" class="btn btn-stop" disabled title="Simülasyonu Durdur">
+            <span>⏹</span> Durdur
+          </button>
+          <button id="btn-reset" class="btn btn-reset" title="Robotu Başlangıç Noktasına Al">
+            <span>🔄</span> Sıfırla
+          </button>
+        </div>
+      </div>
+
+      <!-- Harita ve Robot Sahnesi -->
+      <div class="stage-viewport">
+        <div class="map-container" id="map-container">
+          <img
+            src="parkur_v2.jpg"
+            alt="Dolaşım Sistemi Robot Parkuru Versiyon 2"
+            class="track-image"
+            id="track-image"
+            draggable="false"
+          />
+
+          <!-- Birim Çizgileri, İz ve Hedef Katmanı -->
+          <svg class="overlay-svg" id="overlay-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <g id="unit-grid-layer"></g>
+            <g id="trail-layer"></g>
+            <g id="landmark-layer"></g>
+          </svg>
+
+          <!-- Gaz / Madde Alışverişi Animasyon Katmanı -->
+          <div class="fx-layer" id="fx-layer"></div>
+
+          <!-- Robot Karakteri (Kuşbakışı Sprite + LED Göstergesi) -->
+          <div class="robot-wrapper" id="robot-wrapper" aria-label="Dolaşım Robotu">
+            <div class="robot-led" id="robot-led"></div>
+            <img
+              src="robot_transparent.png"
+              alt="Robot"
+              class="robot-sprite"
+              id="robot-sprite"
+              draggable="false"
+            />
+            <div class="robot-sensor-dot" id="robot-sensor-dot" title="Ön Sensör"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Canlı Telemetri / Durum Çubuğu -->
+      <div class="telemetry-bar">
+        <div class="telemetry-item">
+          <span class="t-label">Konum</span>
+          <span class="t-value" id="tel-location">Sol Karıncık (Başla)</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="t-label">Kan Durumu</span>
+          <span class="t-value badge-oxygen" id="tel-blood">Temiz Kan (O₂)</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="t-label">Çizgi Sensörü</span>
+          <span class="t-value" id="tel-sensor">🔴 Kırmızı Hat</span>
+        </div>
+        <div class="telemetry-item speed-control">
+          <label for="speed-range" class="t-label">Hız: <span id="speed-label">1x</span></label>
+          <input type="range" id="speed-range" min="0.5" max="3" step="0.5" value="1" />
+        </div>
+      </div>
+
+      <!-- Anlık Pedagojik Geri Bildirim Kutusu -->
+      <div class="feedback-toast hidden" id="feedback-toast" role="alert">
+        <div class="feedback-icon" id="feedback-icon">💡</div>
+        <div class="feedback-content">
+          <strong id="feedback-title">Bilgi</strong>
+          <p id="feedback-message"></p>
+        </div>
+        <button class="feedback-close" id="feedback-close" aria-label="Kapat">✕</button>
+      </div>
+    </section>
+
+    <!-- SAĞ PANEL: mBlock / Scratch Tarzı Blok Kodlama Alanı -->
+    <section class="coding-panel" aria-label="Blok Kodlama Editörü">
+      <div class="coding-header">
+        <div class="category-tabs" role="tablist">
+          <button class="cat-tab active" data-cat="all">Tümü</button>
+          <button class="cat-tab cat-motion" data-cat="motion">Hareket</button>
+          <button class="cat-tab cat-science" data-cat="science">Fen / Sensör</button>
+          <button class="cat-tab cat-control" data-cat="control">Kontrol</button>
+        </div>
+        <div class="workspace-stats">
+          <span class="block-counter" id="block-counter">Blok: <strong>0</strong></span>
+        </div>
+      </div>
+
+      <div class="coding-body">
+        <!-- Blok Paleti (Sol Sütun) -->
+        <aside class="block-palette" id="block-palette" aria-label="Kod Blokları Paleti">
+          <div class="palette-hint">Sürükle bırak veya dokunarak ekle</div>
+          <div class="palette-list" id="palette-list"></div>
+        </aside>
+
+        <!-- Çalışma Alanı (Sağ Sütun) -->
+        <div class="workspace-area">
+          <div class="workspace-toolbar">
+            <span class="workspace-title">🧩 Algoritma Çalışma Alanı</span>
+            <div class="workspace-btns">
+              <button id="btn-sample" class="btn btn-sm btn-outline" title="Bu görev için örnek algoritma yükle">
+                💡 Örnek Çözüm
+              </button>
+              <button id="btn-clear" class="btn btn-sm btn-danger-outline" title="Tüm blokları temizle">
+                🗑️ Temizle
+              </button>
+            </div>
+          </div>
+
+          <div class="workspace-canvas" id="workspace-canvas">
+            <!-- Başlat Şapka Bloğu (Sabit Başlangıç) -->
+            <div class="hat-block" id="hat-block">
+              <span class="hat-flag">🚩</span>
+              <span>Başlat (Yeşil Bayrağa Tıklanınca)</span>
+            </div>
+
+            <!-- Kullanıcının Blok Listesi -->
+            <div class="block-stack" id="root-stack" data-container-id="root">
+              <div class="empty-placeholder" id="empty-placeholder">
+                Soldaki blokları buraya sürükle veya üzerine dokunarak algoritmanı oluştur!
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Görev Tamamlama ve Puanlama Modalı -->
+  <div class="modal-backdrop hidden" id="result-modal" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="modal-card">
+      <div class="stars-row" id="result-stars">⭐⭐⭐</div>
+      <h2 id="result-title">Tebrikler! Görev Tamamlandı!</h2>
+      <p id="result-subtitle" class="modal-subtitle"></p>
+
+      <div class="score-grid">
+        <div class="score-box">
+          <span class="score-label">Fen Bilgisi Doğruluğu</span>
+          <span class="score-val" id="score-science">100 / 100</span>
+        </div>
+        <div class="score-box">
+          <span class="score-label">Algoritma Verimliliği</span>
+          <span class="score-val" id="score-efficiency">100 / 100</span>
+        </div>
+        <div class="score-box">
+          <span class="score-label">Kullanılan Blok</span>
+          <span class="score-val" id="score-blocks">0</span>
+        </div>
+      </div>
+
+      <div class="modal-tip" id="result-tip"></div>
+
+      <div class="modal-actions">
+        <button id="btn-modal-retry" class="btn btn-outline">🔄 Tekrar Dene</button>
+        <button id="btn-modal-next" class="btn btn-run">➡️ Sonraki Görev</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yardım Modalı -->
+  <div class="modal-backdrop hidden" id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card help-card">
+      <h2 id="help-title">Nasıl Oynanır? (Versiyon 2)</h2>
+      <ul class="help-list">
+        <li><strong>1. Görevi Seç:</strong> Üst menüden Büyük Kan Dolaşımı, Küçük Kan Dolaşımı veya Tam Tur görevlerinden birini seç.</li>
+        <li><strong>2. Birimleri Say:</strong> Parkur üzerindeki kırmızı ve mavi çizgiler beyaz çizgilerle <strong>birimlere</strong> ayrılmıştır. Robotun kaç birim ilerlemesi gerektiğini say!</li>
+        <li><strong>3. Hareket ve Dönüş Blokları:</strong> <em>İleri Git (... birim)</em> bloğuna gideceğin birim sayısını yaz, köşelerde <em>90° Sağa/Sola Dön</em> kullan!</li>
+        <li><strong>4. Fen Blokları:</strong> Akciğerlere veya vücut organlarına ulaştığında mutlaka gaz/madde alışverişi yap ve kan durumuna uygun LED rengini yak!</li>
+        <li><strong>5. Döngü ve Koşul Kullan:</strong> Tekrar eden adımları <em>Defa Tekrarla</em> veya <em>Eğer Çizgi Rengi == ...</em> bloklarının içine koyarak yüksek verimlilik puanı kazan!</li>
+      </ul>
+      <div class="modal-actions">
+        <button id="btn-help-close" class="btn btn-run">Anladım, Başlayalım!</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
