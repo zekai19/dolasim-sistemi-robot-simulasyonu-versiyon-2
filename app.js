@@ -368,6 +368,7 @@ const el = {
   speedLabel: document.getElementById('speed-label'),
   missionTitle: document.getElementById('mission-title'),
   missionDesc: document.getElementById('mission-desc'),
+  hatBlockText: document.getElementById('hat-block-text'),
   btnRun: document.getElementById('btn-run'),
   btnStop: document.getElementById('btn-stop'),
   btnReset: document.getElementById('btn-reset'),
@@ -860,6 +861,14 @@ function selectMission(id) {
   const m = MISSIONS[id];
   el.missionTitle.textContent = m.title;
   el.missionDesc.textContent = m.desc;
+  const hatLabels = {
+    1: 'Büyük Kan Dolaşımını Başlat.',
+    2: 'Küçük Kan Dolaşımını Başlat.',
+    3: 'Tam Tur Kan Dolaşımını Başlat.'
+  };
+  if (el.hatBlockText) {
+    el.hatBlockText.textContent = hatLabels[id] || 'Kan Dolaşımını Başlat.';
+  }
   hideFeedback();
   resetRobot();
   renderLandmarks();
